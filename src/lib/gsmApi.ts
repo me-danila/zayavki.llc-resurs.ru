@@ -311,6 +311,26 @@ export async function getEmployees(): Promise<Employee[]> {
   }));
 }
 
+// Возвращаем именно тот логин, с которым сервер подтвердил создание учётки.
+export async function createWithAvailableLogin(
+  login: string,
+  create: (username: string) => Promise<{ id: number }>,
+): Promise<string> {
+  let username = login;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await create(username);
+      return username;
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status !== 409 || attempt >= 5) throw err;
+      const suffix = username.match(/(\d+)$/);
+      username = suffix
+        ? username.slice(0, -suffix[0].length) + (Number(suffix[0]) + 1)
+        : username + '2';
+    }
+  }
+}
+
 // POST /employees → {id}. Роль форсится 'worker' сервером.
 export async function createEmployee(input: {
   username: string;

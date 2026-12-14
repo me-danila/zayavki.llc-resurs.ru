@@ -2,10 +2,7 @@
 // Список: активные сверху (обычные, иконка «Архивировать» Archive → deleteEmployee),
 // архивные ниже (замьючены, иконка «Восстановить» ArchiveRestore → restoreEmployee).
 // Каждая строка: имя, «логин: <username>», участок. Рефетч после действий.
-// Форма «Новый сотрудник» скрыта по умолчанию (showForm контролит ManagerPage через
-// кнопку-плюс в заголовке секции). На десктопе форма — одна строка (flex, без переноса):
-// ФИО (обязат.) → логин (readonly, автоген translitLogin(ФИО)) → пароль (readonly,
-// автоген genPassword()) → «обновить» (regenerate) → «копировать» креды → «Добавить».
+// После создания показываем итоговый логин и пароль в отдельном окне.
 // При 409 — инкремент числового суффикса логина, повтор (до 5 попыток).
 // Роль воркера форсится бэком — здесь не передаётся.
 // v5: строку можно править инлайн (ФИО, участок, сброс пароля) — PATCH /users/:id.
@@ -13,10 +10,10 @@
 // заблокировано (сервер всё равно ответит 403).
 
 import React from 'react';
+import CreatedCredentials, { type Credentials } from './CreatedCredentials';
 import {
   Archive,
   ArchiveRestore,
-  Copy,
   Check,
   Pencil,
   RefreshCw,
@@ -38,17 +35,6 @@ export interface EmployeeAdminProps {
   sites: Array<{ id: number; name: string }>;
   // Разрешено ли менять участок сотрудника (право access.manage).
   canEditSite?: boolean;
-}
-
-// Инкремент числового суффикса логина при коллизии: ivanov-p → ivanov-p2 → ivanov-p3.
-function nextLogin(login: string): string {
-  const m = login.match(/^(.*?)(\d+)$/);
-  if (m) {
-    const base = m[1];
-    const num = Number(m[2]) + 1;
-    return `${base}${num}`;
-  }
-  return `${login}2`;
 }
 
 const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
@@ -80,8 +66,7 @@ const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
   const [password, setPassword] = React.useState<string>(() => genPassword());
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
-  const [okMessage, setOkMessage] = React.useState<string | null>(null);
-  const [copied, setCopied] = React.useState(false);
+  const [credentials, setCredentials] = React.useState<Credentials | null>(null);
 
   // Логин derive из ФИО (live).
   const login = React.useMemo(() => translitLogin(fio), [fio]);
@@ -94,32 +79,9 @@ const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
     return m;
   }, [sites]);
 
-  const regenerate = () => {
-    setPassword(genPassword());
-    setCopied(false);
-  };
-
-  const copyCreds = async () => {
-    try {
-      await navigator.clipboard.writeText(`Логин: ${login}\nПароль: ${password}`);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // буфер недоступен — молча игнорируем
-    }
-  };
-
-  const resetForm = () => {
-    setFio('');
-    setSite('');
-    setPassword(genPassword());
-    setCopied(false);
-  };
-
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    setOkMessage(null);
 
     const trimmedFio = fio.trim();
     if (!trimmedFio || !login) {
@@ -133,32 +95,19 @@ const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
     }
 
     setSubmitting(true);
-    let candidate = login;
     try {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-          await api.createEmployee({
-            username: candidate,
-            password,
-            displayName: trimmedFio,
-            siteId,
-          });
-          setOkMessage(`✓ добавлен: ${candidate}`);
-          resetForm();
-          await refetch();
-          return;
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 409) {
-            // Логин занят — инкрементим суффикс и пробуем снова.
-            candidate = nextLogin(candidate);
-            continue;
-          }
-          throw err;
-        }
-      }
-      setFormError('Логин занят, не удалось подобрать свободный. Измените ФИО.');
+      const username = await api.createWithAvailableLogin(login, (candidate) =>
+        api.createEmployee({ username: candidate, password, displayName: trimmedFio, siteId }),
+      );
+      setCredentials({ username, password, displayName: trimmedFio });
+      setFio('');
+      setSite('');
+      setPassword(genPassword());
+      await refetch();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 400) {
+      if (err instanceof ApiError && err.status === 409) {
+        setFormError('Логин занят, не удалось подобрать свободный. Измените ФИО.');
+      } else if (err instanceof ApiError && err.status === 400) {
         setFormError('Проверьте поля: ФИО, участок и пароль (мин. 6).');
       } else {
         setFormError('Не удалось добавить сотрудника. Попробуйте позже.');
@@ -251,6 +200,9 @@ const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
   return (
     <div className="space-y-4">
       {/* Форма добавления — раскрывается по «+» в заголовке секции */}
+      {credentials && (
+        <CreatedCredentials credentials={credentials} onClose={() => setCredentials(null)} />
+      )}
       {showForm && (
         <form
           onSubmit={onSubmit}
@@ -287,19 +239,6 @@ const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
               />
             </div>
 
-            {/* Логин (readonly, автоген) */}
-            <div className="flex-1 min-w-[130px]">
-              <label className="resource-label">Логин</label>
-              <input
-                type="text"
-                value={login}
-                readOnly
-                tabIndex={-1}
-                className="resource-input text-sm bg-gray-100 text-gray-600"
-                placeholder="из ФИО"
-              />
-            </div>
-
             {/* Пароль (readonly, автоген) */}
             <div className="flex-1 min-w-[120px]">
               <label className="resource-label">Пароль</label>
@@ -313,28 +252,15 @@ const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
               />
             </div>
 
-            {/* Кнопки: обновить, копировать, добавить */}
+            {/* Кнопки: обновить, добавить */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={regenerate}
+                onClick={() => setPassword(genPassword())}
                 title="Сгенерировать новый пароль"
                 className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:text-gray-900 hover:border-gray-300"
               >
                 <RefreshCw className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={copyCreds}
-                disabled={!login || !password}
-                title="Скопировать логин и пароль"
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:text-gray-900 hover:border-gray-300 disabled:opacity-40"
-              >
-                {copied ? (
-                  <Check className="w-4 h-4 text-green-600" />
-                ) : (
-                  <Copy className="w-4 h-4" />
-                )}
               </button>
               <button
                 type="submit"
@@ -351,8 +277,8 @@ const EmployeeAdmin: React.FC<EmployeeAdminProps> = ({
             </div>
           </div>
 
+          <p className="text-xs text-gray-500">Логин и пароль можно скопировать после создания.</p>
           {formError && <p className="text-xs text-red-500">{formError}</p>}
-          {okMessage && <p className="text-xs text-green-600">{okMessage}</p>}
         </form>
       )}
 

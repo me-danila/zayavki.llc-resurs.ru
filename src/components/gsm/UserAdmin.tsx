@@ -6,10 +6,10 @@
 // EmployeeAdmin. Архив обратим: archiveUser / restoreUser.
 
 import React from 'react';
+import CreatedCredentials, { type Credentials } from './CreatedCredentials';
 import {
   Archive,
   ArchiveRestore,
-  Copy,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -32,15 +32,6 @@ export interface UserAdminProps {
   // Показывать форму создания менеджера (кнопка «+» в заголовке секции).
   showForm?: boolean;
 }
-
-// ivanov-p → ivanov-p2 → ivanov-p3 (на 409 username_taken).
-function nextLogin(login: string): string {
-  const m = login.match(/^(.*?)(\d+)$/);
-  if (!m) return `${login}2`;
-  return `${m[1]}${Number(m[2]) + 1}`;
-}
-
-const MAX_LOGIN_ATTEMPTS = 5;
 
 const UserAdmin: React.FC<UserAdminProps> = ({
   currentUser,
@@ -68,7 +59,7 @@ const UserAdmin: React.FC<UserAdminProps> = ({
   const [password, setPassword] = React.useState(genPassword);
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
-  const [copied, setCopied] = React.useState(false);
+  const [credentials, setCredentials] = React.useState<Credentials | null>(null);
 
   const isSuperadmin = currentUser.role === 'superadmin';
   const canEditAccess = currentUser.permissions.includes('access.manage');
@@ -84,30 +75,18 @@ const UserAdmin: React.FC<UserAdminProps> = ({
     }
     setSubmitting(true);
     try {
-      let attempt = login;
-      for (let i = 0; i < MAX_LOGIN_ATTEMPTS; i += 1) {
-        try {
-          await api.createManager({
-            username: attempt,
-            password,
-            displayName: fullName.trim(),
-            siteIds: [],
-          });
-          setFullName('');
-          setPassword(genPassword());
-          await refetch();
-          return;
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 409) {
-            attempt = nextLogin(attempt);
-            continue;
-          }
-          throw err;
-        }
-      }
-      setFormError('Логин занят — измените ФИО.');
+      const displayName = fullName.trim();
+      const username = await api.createWithAvailableLogin(login, (candidate) =>
+        api.createManager({ username: candidate, password, displayName, siteIds: [] }),
+      );
+      setCredentials({ username, password, displayName });
+      setFullName('');
+      setPassword(genPassword());
+      await refetch();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 400) {
+      if (err instanceof ApiError && err.status === 409) {
+        setFormError('Логин занят — измените ФИО.');
+      } else if (err instanceof ApiError && err.status === 400) {
         setFormError('Проверьте поля: ФИО и пароль (мин. 6 символов).');
       } else if (err instanceof ApiError && err.status === 403) {
         setFormError('Недостаточно прав для создания менеджера.');
@@ -117,12 +96,6 @@ const UserAdmin: React.FC<UserAdminProps> = ({
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const onCopy = async () => {
-    await navigator.clipboard.writeText(`Логин: ${login}\nПароль: ${password}`);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
   };
 
   // Общий раннер операций над строкой: занятость, сообщение об ошибке, рефетч.
@@ -167,13 +140,16 @@ const UserAdmin: React.FC<UserAdminProps> = ({
 
   return (
     <div className="space-y-4">
+      {credentials && (
+        <CreatedCredentials credentials={credentials} onClose={() => setCredentials(null)} />
+      )}
       {showForm && (
         <form
           onSubmit={onCreate}
           className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-1">
               <label className="resource-label">ФИО менеджера</label>
               <input
                 type="text"
@@ -182,15 +158,6 @@ const UserAdmin: React.FC<UserAdminProps> = ({
                 autoComplete="off"
                 className="resource-input text-sm"
                 placeholder="Иванов Иван Иванович"
-              />
-            </div>
-            <div>
-              <label className="resource-label">Логин</label>
-              <input
-                type="text"
-                value={login}
-                readOnly
-                className="resource-input bg-white text-sm text-gray-500"
               />
             </div>
             <div>
@@ -214,16 +181,6 @@ const UserAdmin: React.FC<UserAdminProps> = ({
             </div>
             <div className="flex items-end gap-2">
               <button
-                type="button"
-                onClick={() => void onCopy()}
-                disabled={!login}
-                title="Скопировать логин и пароль"
-                className="flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs font-bold uppercase tracking-widest text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900 disabled:opacity-50"
-              >
-                <Copy className="w-4 h-4" />
-                {copied ? 'Скопировано' : 'Копировать'}
-              </button>
-              <button
                 type="submit"
                 disabled={submitting}
                 className="flex h-10 items-center gap-2 rounded-lg bg-gray-900 px-5 text-xs font-bold uppercase tracking-widest text-white transition-all hover:bg-black disabled:opacity-50"
@@ -241,6 +198,7 @@ const UserAdmin: React.FC<UserAdminProps> = ({
             Участки и права выдаются галочками в списке ниже — новый менеджер создаётся
             без доступов.
           </p>
+          <p className="text-xs text-gray-500">Логин и пароль можно скопировать после создания.</p>
           {formError && <p className="text-xs text-red-500">{formError}</p>}
         </form>
       )}
