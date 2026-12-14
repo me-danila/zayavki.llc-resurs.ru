@@ -4,7 +4,7 @@
 // один участок). Группировка по участкам — только у менеджера. `…`-меню строки:
 //  • manager: «История» + «Переместить»; правка/отмена прихода и списаний — через
 //    `…`-меню СОБЫТИЙ в истории (LotHistory scope='manager').
-//  • worker:  «Списать» + «Переместить» + «История» (история read-only).
+//  • worker:  «Списать» + «Переместить» + «История» (правка по временному разрешению).
 // Списание/перемещение открываются модалками у родителя. onChanged() — рефетч lots.
 
 import React from 'react';
@@ -30,6 +30,7 @@ export interface StockTableProps {
   // 'manager' — группировка+фильтр по участкам, правка в истории; 'worker' — плоский
   // список одного участка, действие «Списать», история read-only.
   scope: 'manager' | 'worker';
+  canEdit?: boolean;
   // «Переместить» из `…`-меню (родитель открывает TransferForm модалкой).
   onTransfer: (lot: Lot) => void;
   // «Списать» из `…`-меню (worker; родитель открывает WriteOffForm модалкой).
@@ -136,6 +137,7 @@ const StockTable: React.FC<StockTableProps> = ({
   userId,
   lots,
   scope,
+  canEdit,
   onTransfer,
   onWriteOff,
   onChanged,
@@ -447,7 +449,7 @@ const StockTable: React.FC<StockTableProps> = ({
                                   <LotHistory
                                     lotId={lot.id}
                                     unit={lot.unit}
-                                    scope={scope}
+                                    scope={scope === 'worker' && canEdit ? 'editor' : scope}
                                     onChanged={onChanged}
                                   />
                                 </div>
@@ -546,7 +548,7 @@ const StockTable: React.FC<StockTableProps> = ({
                         <LotHistory
                           lotId={lot.id}
                           unit={lot.unit}
-                          scope={scope}
+                          scope={scope === 'worker' && canEdit ? 'editor' : scope}
                           onChanged={onChanged}
                         />
                       )}

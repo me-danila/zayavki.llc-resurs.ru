@@ -38,8 +38,8 @@ import Modal from './Modal';
 export interface LotHistoryProps {
   lotId: number;
   unit?: string;
-  // 'worker' (дефолт) — read-only; 'manager' — правка/отмена прихода и списаний.
-  scope?: 'manager' | 'worker';
+  // 'worker' — чтение; 'editor' — временная правка; 'manager' — правка/отмена прихода и списаний.
+  scope?: 'manager' | 'editor' | 'worker';
   // Дёргается после успешной корректировки (родитель перезагрузит lots).
   onChanged?: () => void;
 }
@@ -80,6 +80,7 @@ const writeoffErrorText = (err: unknown, unit: string): string => {
     if (code === 'transfer_locked')
       return 'Списание участвует в перемещении — правка недоступна.';
     if (code === 'already_voided') return 'Списание уже отменено.';
+    if (err.status === 403) return 'Нет доступа к правке. Обновите страницу.';
     if (err.status === 400) return 'Проверьте поля.';
     if (err.status === 404) return 'Списание не найдено.';
   }
@@ -101,6 +102,7 @@ const receiptErrorText = (err: unknown, unit: string): string => {
         ? `Нельзя меньше уже списанного: остаток ${fmtQty(body.balance)} ${unit}`
         : 'Нельзя меньше уже списанного.';
     }
+    if (err.status === 403) return 'Нет доступа к правке. Обновите страницу.';
     if (err.status === 400) return 'Проверьте поля.';
     if (err.status === 404) return 'Партия недоступна.';
   }
@@ -562,11 +564,10 @@ const LotHistory: React.FC<LotHistoryProps> = ({
           const corr = ev.correction;
           const voided = corr?.action === 'void';
           const edited = corr?.action === 'edit';
-          // Правится «живое» событие без корректировки: списание (correctWriteoff)
+          // Правится неотменённое событие: списание (correctWriteoff)
           // или приход партии (correctReceipt, id = lot.id). Перемещения — нет.
           const canCorrect =
-            scope === 'manager' &&
-            !corr &&
+            (scope === 'manager' ? !corr : scope === 'editor' && corr?.action !== 'void') &&
             ((ev.kind === 'writeoff' && ev.writeoffId !== undefined) ||
               (ev.kind === 'receipt' && lot !== null));
           // Подпись события (нижняя строка с автором).
@@ -687,13 +688,13 @@ const LotHistory: React.FC<LotHistoryProps> = ({
                         icon: <Pencil className="h-4 w-4" />,
                         onSelect: () => setModal({ ev, mode: 'edit' }),
                       },
-                      {
+                      ...(scope === 'manager' ? [{
                         key: 'void',
                         label: 'Отменить',
                         icon: <XCircle className="h-4 w-4" />,
                         danger: true,
                         onSelect: () => setModal({ ev, mode: 'void' }),
-                      },
+                      }] : []),
                     ]}
                   />
                 )}

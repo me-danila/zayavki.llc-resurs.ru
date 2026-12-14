@@ -19,6 +19,7 @@ export const authRouter = Router();
 function sessionPayload(user: User) {
   return {
     ...user,
+    canEditInventory: permissions.canEditInventory(user),
     permissions: permissions.effectivePermissions(user),
     siteIds: permissions.allowedSiteIds(user),
   };

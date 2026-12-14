@@ -56,6 +56,15 @@ export function setPermissions(
   })();
 }
 
+// Временная правка без отмены. Срок в секундах Unix проверяем на каждом запросе.
+export function canEditInventory(user: User): boolean {
+  if (user.role !== "worker" || user.siteId == null) return false;
+  return !!db.query(
+    `SELECT 1 FROM inventory_edit_grants
+     WHERE user_id = ? AND site_id = ? AND expires_at > unixepoch()`,
+  ).get(user.id, user.siteId);
+}
+
 // --- Доступ к участкам ------------------------------------------------------
 
 // Явно выданные участки (строки user_sites). Для воркера таблица не используется.

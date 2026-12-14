@@ -10,6 +10,7 @@ import {
   assertTransferTargetAllowed,
   requireAuth,
   requireManager,
+  requireCorrection,
   requirePermission,
   requireSuperadmin,
 } from "../auth/middleware";
@@ -489,14 +490,14 @@ gsmRouter.post(
   },
 );
 
-// POST /api/gsm/writeoffs/:id/correct — manager. Отмена/правка списания (v4).
+// POST /api/gsm/writeoffs/:id/correct — менеджер или механик с временным правом правки. Отмена/правка списания (v4).
 // Тело: {action:'void'} | {action:'edit', date?, amount?, licensePlate?, reason?}.
 // Маппинг: not_found→404; transfer_locked/already_voided→409;
 // exceeds→409 {error,balance}; invalid→400; ok→201 {id}.
 gsmRouter.post(
   "/api/gsm/writeoffs/:id/correct",
   requireAuth,
-  requireManager,
+  requireCorrection,
   (req: Request, res: Response): void => {
     const id = parseId(req.params.id);
     if (id === null) {
@@ -570,7 +571,7 @@ gsmRouter.post(
   },
 );
 
-// POST /api/gsm/receipts/:id/correct — manager. Отмена/правка прихода (партии) (v4).
+// POST /api/gsm/receipts/:id/correct — менеджер или механик с временным правом правки. Отмена/правка прихода (партии) (v4).
 // Тело: {action:'void'} | {action:'edit', receivedDate?, name?, code?, unit?, quantity?}.
 // Участок партии НЕ меняется. Маппинг: not_found→404;
 // transfer_locked/already_voided/has_writeoffs→409; exceeds→409 {error,balance};
@@ -578,7 +579,7 @@ gsmRouter.post(
 gsmRouter.post(
   "/api/gsm/receipts/:id/correct",
   requireAuth,
-  requireManager,
+  requireCorrection,
   (req: Request, res: Response): void => {
     const id = parseId(req.params.id);
     if (id === null) {
@@ -1319,13 +1320,13 @@ gsmRouter.get(
   },
 );
 
-// POST /api/gsm/part-issues/:id/correct — manager. Отмена/правка записи.
+// POST /api/gsm/part-issues/:id/correct — менеджер или механик с временным правом правки. Отмена/правка записи.
 // Тело: {action:'void'} | {action:'edit', issueDate?, partNumber?, name?, qty?,
-// licensePlate?, recipient?}. Механику недоступно: он только вносит.
+// licensePlate?, recipient?}. Отмена доступна только менеджеру и суперадмину.
 gsmRouter.post(
   "/api/gsm/part-issues/:id/correct",
   requireAuth,
-  requireManager,
+  requireCorrection,
   (req: Request, res: Response): void => {
     const id = parseId(req.params.id);
     if (id === null) {

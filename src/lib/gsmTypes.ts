@@ -36,6 +36,7 @@ export type User = {
   role: Role;
   siteId: number | null;
   siteName: string | null;
+  canEditInventory: boolean;
   // Эффективные права (у супер-админа — все) и область видимости участков
   // (null = все участки). Приходят в ответах /login и /me.
   permissions: Permission[];

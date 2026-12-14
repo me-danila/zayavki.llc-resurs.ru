@@ -20,7 +20,7 @@ db.exec("PRAGMA journal_mode = WAL");
 db.exec("PRAGMA foreign_keys = ON");
 db.exec("PRAGMA busy_timeout = 5000");
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 // Участки по умолчанию (бывший статичный LOTS) — засеваются при первом старте.
 const DEFAULT_SITES = [
@@ -164,6 +164,12 @@ CREATE TABLE IF NOT EXISTS user_sites (
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_sites_site ON user_sites(site_id);
+
+CREATE TABLE IF NOT EXISTS inventory_edit_grants (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL CHECK (typeof(expires_at) = 'integer')
+);
 
 -- Матрица прав. Право выдаётся ТОЛЬКО менеджеру и ТОЛЬКО супер-админом.
 -- У супер-админа прав в таблице нет — все четыре подразумеваются неявно.

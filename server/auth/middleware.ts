@@ -9,6 +9,7 @@ import * as sessions from "../repo/sessions";
 import type { Permission, User } from "../repo/types";
 import {
   canAccessSite,
+  canEditInventory,
   canTransferToSite,
   hasPermission,
 } from "../repo/permissions";
@@ -56,6 +57,15 @@ export function requireManager(req: Request, res: Response, next: NextFunction):
     return;
   }
   next();
+}
+
+// Проверка участка конкретной записи остаётся в обработчике.
+export function requireCorrection(req: Request, res: Response, next: NextFunction): void {
+  if (req.user && req.body?.action === "edit" && canEditInventory(req.user)) {
+    next();
+    return;
+  }
+  requireManager(req, res, next);
 }
 
 // --- RBAC v5 ----------------------------------------------------------------

@@ -1,8 +1,8 @@
 // Список расхода материалов, внесённого механиком (его участок, свежие сверху).
-// Только чтение: править и отменять записи может лишь менеджер, поэтому действий нет.
 // reloadKey меняется после сохранения новой серии — это и есть сигнал перезапросить.
 
 import React from 'react';
+import PartIssueEditModal from './PartIssueEditModal';
 import { Loader2 } from 'lucide-react';
 import * as api from '../../lib/gsmApi';
 import type { PartIssue } from '../../lib/gsmTypes';
@@ -10,9 +10,12 @@ import { formatRu } from '../../lib/gsmDates';
 
 export interface PartIssuesListProps {
   reloadKey: number;
+  canEdit: boolean;
 }
 
-const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey }) => {
+const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey, canEdit }) => {
+  const [editing, setEditing] = React.useState<PartIssue | null>(null);
+  const [revision, setRevision] = React.useState(0);
   const [issues, setIssues] = React.useState<PartIssue[] | null>(null);
   const [error, setError] = React.useState(false);
 
@@ -31,7 +34,7 @@ const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey }) => {
     return () => {
       alive = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, revision]);
 
   return (
     <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
@@ -40,7 +43,7 @@ const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey }) => {
           Внесённый расход
         </h2>
         <p className="mt-0.5 text-[11px] text-gray-400">
-          Если ошиблись — сообщите менеджеру, правки делает он.
+          {canEdit ? 'Временная правка доступна до списания в 1С.' : 'Если ошиблись — сообщите менеджеру.'}
         </p>
       </div>
 
@@ -82,10 +85,10 @@ const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey }) => {
                 </p>
               )}
               {i.voided && (
-                <p className="text-[11px] text-red-500">отменено менеджером</p>
+                <p className="text-[11px] text-red-500">отменено</p>
               )}
               {i.correction?.action === 'edit' && (
-                <p className="text-[11px] text-amber-600">исправлено менеджером</p>
+                <p className="text-[11px] text-amber-600">исправлено</p>
               )}
             </div>
             <div className="shrink-0 text-right">
@@ -97,10 +100,29 @@ const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey }) => {
                 {i.qty} шт
               </div>
               <div className="text-[11px] text-gray-400">{formatRu(i.issueDate)}</div>
+              {canEdit && !i.voided && !i.exported && (
+                <button
+                  type="button"
+                  className="py-2 text-sm font-bold text-blue-700"
+                  onClick={() => setEditing(i)}
+                >
+                  Править
+                </button>
+              )}
             </div>
           </div>
         ))}
       </div>
+      {canEdit && editing && (
+        <PartIssueEditModal
+          editing={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setRevision((value) => value + 1);
+          }}
+        />
+      )}
     </div>
   );
 };

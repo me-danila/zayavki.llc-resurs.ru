@@ -13,6 +13,7 @@ const { db, bootstrap } = await import('../db');
 const sites = await import('../repo/sites');
 const sessions = await import('../repo/sessions');
 const { gsmRouter } = await import('../routes/gsm');
+const { authRouter } = await import('../auth/routes');
 const { attachUser } = await import('../auth/middleware');
 const { todayMsk } = await import('../lib/dates');
 const { WriteOffSchema } = await import('../../src/lib/gsmSchemas');
@@ -56,7 +57,7 @@ beforeAll(async () => {
     [siteId, 'Масло', 'test', 1000, yesterday, manager],
   ).lastInsertRowid);
   const app = express();
-  app.use(express.json(), attachUser, gsmRouter);
+  app.use(express.json(), attachUser, authRouter, gsmRouter);
   server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
@@ -137,4 +138,51 @@ test('миграция v8 сохраняет данные и не возвращ
   bootstrap();
   expect(sites.getById(siteId)?.allowBackdatedWriteoffs).toBe(false);
   expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
+});
+
+test('временная правка ограничена механиком, участком, действием и сроком в открытой сессии', async () => {
+  const worker = db.query<{ id: number }, []>("SELECT id FROM users WHERE username='worker'").get()!.id;
+  const peer = db.run(
+    "INSERT INTO users (username,password_hash,role,site_id) VALUES ('peer','unused','worker',?)",
+    [siteId],
+  ).lastInsertRowid;
+  const peerCookie = `gsm_sid=${sessions.create(Number(peer)).token}`;
+  const createRows = (site: number) => {
+    const lot = db.run(
+      "INSERT INTO receipts (site_id,name,code,qty_initial,received_date,created_by) VALUES (?,'Тест','T',20,?,?)",
+      [site, today, worker],
+    ).lastInsertRowid;
+    const writeoff = db.run(
+      "INSERT INTO writeoffs (receipt_id,qty,writeoff_date,license_plate,reason,created_by) VALUES (?,1,?,'А123АА','Тест',?)",
+      [lot, today, worker],
+    ).lastInsertRowid;
+    const part = db.run(
+      "INSERT INTO part_issues (site_id,issue_date,part_number,name,qty,license_plate,recipient,created_by) VALUES (?,?,'1','Фильтр',1,'А123АА','Иван',?)",
+      [site, today, worker],
+    ).lastInsertRowid;
+    return [`/receipts/${lot}/correct`, `/writeoffs/${writeoff}/correct`, `/part-issues/${part}/correct`];
+  };
+  const own = createRows(siteId);
+  const foreign = createRows(otherSiteId);
+  const enabled = async () => (await (await request('/me', workerCookie)).json()).user.canEditInventory;
+  const edits = [{ quantity: 19 }, { amount: 2 }, { qty: 3 }];
+  expect(await enabled()).toBe(false);
+  db.run('INSERT INTO inventory_edit_grants VALUES (?, ?, unixepoch()+600)', [worker, otherSiteId]);
+  expect(await enabled()).toBe(false);
+  db.run('UPDATE inventory_edit_grants SET site_id=?', [siteId]);
+  expect(await enabled()).toBe(true);
+  for (const [index, path] of own.entries()) {
+    const edit = { action: 'edit', ...edits[index] };
+    expect((await request(path, peerCookie, 'POST', edit)).status).toBe(403);
+    expect((await request(foreign[index], workerCookie, 'POST', edit)).status).toBe(404);
+    expect((await request(path, workerCookie, 'POST', { action: 'void' })).status).toBe(403);
+    expect((await request(path, workerCookie, 'POST', edit)).status).toBe(201);
+  }
+  expect((await request('/part-issues/1c', workerCookie, 'POST', {})).status).toBe(403);
+  db.run('UPDATE inventory_edit_grants SET expires_at=unixepoch()');
+  expect(await enabled()).toBe(false);
+  for (const path of own) {
+    expect((await request(path, workerCookie, 'POST', { action: 'edit' })).status).toBe(403);
+  }
+  expect((await request(own[0], managerCookie, 'POST', { action: 'edit', quantity: 18 })).status).toBe(201);
 });

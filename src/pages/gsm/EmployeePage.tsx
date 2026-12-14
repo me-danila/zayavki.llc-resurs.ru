@@ -6,7 +6,7 @@
 // по session.siteId). Остатки — тот же StockTable, что у менеджера (scope='worker'):
 // таблица на десктопе / карточки на мобилке, поиск, вкладки; без группировки и фильтра
 // по участкам (участок один). `…`-меню строки: «Списать» / «Переместить» / «История»
-// (история read-only). Списание (WriteOffForm) и перемещение (TransferForm) — в модалках.
+// (правка в истории по временному разрешению). Списание (WriteOffForm) и перемещение (TransferForm) — в модалках.
 
 import React from 'react';
 import { Loader2 } from 'lucide-react';
@@ -107,7 +107,7 @@ const EmployeePage: React.FC<EmployeePageProps> = ({ user, onLoggedOut }) => {
         {route === '/gsm/parts' ? (
           <div className="space-y-6">
             <PartIssueForm onSaved={() => setPartsVersion((v) => v + 1)} />
-            <PartIssuesList reloadKey={partsVersion} />
+            <PartIssuesList reloadKey={partsVersion} canEdit={user.canEditInventory} />
           </div>
         ) : lots === null ? (
           <div className="flex items-center gap-2 py-10 text-sm text-gray-400">
@@ -129,6 +129,7 @@ const EmployeePage: React.FC<EmployeePageProps> = ({ user, onLoggedOut }) => {
           <StockTable
             lots={lots}
             scope="worker"
+            canEdit={user.canEditInventory}
             userId={user.id}
             onWriteOff={setSelectedLot}
             onTransfer={setTransferLot}
