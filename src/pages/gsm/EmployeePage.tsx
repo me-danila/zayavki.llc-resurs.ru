@@ -129,6 +129,7 @@ const EmployeePage: React.FC<EmployeePageProps> = ({ user, onLoggedOut }) => {
           <StockTable
             lots={lots}
             scope="worker"
+            userId={user.id}
             onWriteOff={setSelectedLot}
             onTransfer={setTransferLot}
             onChanged={loadLots}

@@ -125,6 +125,8 @@ const ManagerPage: React.FC<ManagerPageProps> = ({ user, onLoggedOut }) => {
         {route === '/gsm' && <ReceiptPage sites={activeSites} onSaved={loadLots} />}
         {route === '/gsm/stock' && (
           <StockPage
+            key={user.id}
+            userId={user.id}
             lots={lots}
             lotsError={lotsError}
             transferSites={transferTargets}

@@ -25,6 +25,7 @@ import DotsMenu from './DotsMenu';
 import { formatRu } from '../../lib/gsmDates';
 
 export interface StockTableProps {
+  userId: number;
   lots: Lot[];
   // 'manager' — группировка+фильтр по участкам, правка в истории; 'worker' — плоский
   // список одного участка, действие «Списать», история read-only.
@@ -132,6 +133,7 @@ const SiteFilter: React.FC<SiteFilterProps> = ({
 const COLS = 5; // Наименование · Приход · Автор · Остаток · действия
 
 const StockTable: React.FC<StockTableProps> = ({
+  userId,
   lots,
   scope,
   onTransfer,
@@ -144,7 +146,16 @@ const StockTable: React.FC<StockTableProps> = ({
   const [selectedSites, setSelectedSites] = React.useState<Set<string>>(
     () => new Set()
   );
-  const [collapsed, setCollapsed] = React.useState<Set<string>>(() => new Set());
+  const storageKey = `gsm.stock.expandedSites.${userId}`;
+  const [expandedSites, setExpandedSites] = React.useState<Set<number>>(() => {
+    if (!showGroups) return new Set();
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+      return new Set(Array.isArray(ids) ? ids.filter(Number.isSafeInteger) : []);
+    } catch {
+      return new Set();
+    }
+  });
   // Раскрытая inline-история (одна за раз).
   const [historyId, setHistoryId] = React.useState<number | null>(null);
   // Ширина видимой области таблицы: панель истории закрепляем по левому краю
@@ -208,19 +219,22 @@ const StockTable: React.FC<StockTableProps> = ({
       a.name.localeCompare(b.name, 'ru') || a.code.localeCompare(b.code, 'ru');
     return siteOrder
       .filter((site) => bySite.has(site))
-      .map((site) => ({
-        site,
-        rows: (bySite.get(site) as Lot[]).slice().sort(byName),
-      }));
+      .map((site) => {
+        const rows = bySite.get(site)!;
+        return { site, siteId: rows[0].siteId, rows: rows.sort(byName) };
+      });
   }, [visible, siteOrder]);
 
-  const toggleGroup = (site: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(site)) next.delete(site);
-      else next.add(site);
-      return next;
-    });
+  const toggleGroup = (siteId: number) => {
+    const next = new Set(expandedSites);
+    if (next.has(siteId)) next.delete(siteId);
+    else next.add(siteId);
+    setExpandedSites(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...next]));
+    } catch {
+      // Если браузер запретил хранение, выбор действует до ухода со страницы.
+    }
   };
 
   const toggleHistory = (lotId: number) => {
@@ -342,8 +356,8 @@ const StockTable: React.FC<StockTableProps> = ({
                 </td>
               </tr>
             )}
-            {groups.map(({ site, rows }) => {
-              const isCollapsed = collapsed.has(site);
+            {groups.map(({ site, siteId, rows }) => {
+              const isCollapsed = showGroups && !expandedSites.has(siteId);
               const activeCount = rows.filter(isActive).length;
               return (
                 <React.Fragment key={site}>
@@ -353,7 +367,7 @@ const StockTable: React.FC<StockTableProps> = ({
                       <td colSpan={COLS} className="p-0">
                         <button
                           type="button"
-                          onClick={() => toggleGroup(site)}
+                          onClick={() => toggleGroup(siteId)}
                           aria-expanded={!isCollapsed}
                           className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-gray-100"
                         >
@@ -457,8 +471,8 @@ const StockTable: React.FC<StockTableProps> = ({
             Ничего не найдено
           </p>
         )}
-        {groups.map(({ site, rows }) => {
-          const isCollapsed = collapsed.has(site);
+        {groups.map(({ site, siteId, rows }) => {
+          const isCollapsed = showGroups && !expandedSites.has(siteId);
           const activeCount = rows.filter(isActive).length;
           return (
             <div key={site} className="space-y-2">
@@ -466,7 +480,7 @@ const StockTable: React.FC<StockTableProps> = ({
               {showGroups && (
                 <button
                   type="button"
-                  onClick={() => toggleGroup(site)}
+                  onClick={() => toggleGroup(siteId)}
                   aria-expanded={!isCollapsed}
                   className="flex w-full items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2.5 text-left"
                 >

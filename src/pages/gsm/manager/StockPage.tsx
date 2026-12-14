@@ -10,6 +10,7 @@ import Modal from '../../../components/gsm/Modal';
 import PageHeading from './PageHeading';
 
 export interface StockPageProps {
+  userId: number;
   // null — данные ещё грузятся (лэйаут держит их для всех разделов).
   lots: Lot[] | null;
   lotsError: boolean;
@@ -20,6 +21,7 @@ export interface StockPageProps {
 }
 
 const StockPage: React.FC<StockPageProps> = ({
+  userId,
   lots,
   lotsError,
   transferSites,
@@ -53,6 +55,7 @@ const StockPage: React.FC<StockPageProps> = ({
         <StockTable
           lots={lots}
           scope="manager"
+          userId={userId}
           onTransfer={setTransferLot}
           onChanged={onChanged}
         />
