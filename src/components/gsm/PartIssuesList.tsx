@@ -2,6 +2,7 @@
 // reloadKey меняется после сохранения новой серии — это и есть сигнал перезапросить.
 
 import React from 'react';
+import PartIssueVoidModal from './PartIssueVoidModal';
 import PartIssueEditModal from './PartIssueEditModal';
 import { Loader2 } from 'lucide-react';
 import * as api from '../../lib/gsmApi';
@@ -14,6 +15,7 @@ export interface PartIssuesListProps {
 }
 
 const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey, canEdit }) => {
+  const [voiding, setVoiding] = React.useState<PartIssue | null>(null);
   const [editing, setEditing] = React.useState<PartIssue | null>(null);
   const [revision, setRevision] = React.useState(0);
   const [issues, setIssues] = React.useState<PartIssue[] | null>(null);
@@ -43,7 +45,7 @@ const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey, canEdit }) =
           Внесённый расход
         </h2>
         <p className="mt-0.5 text-[11px] text-gray-400">
-          {canEdit ? 'Временная правка доступна до списания в 1С.' : 'Если ошиблись — сообщите менеджеру.'}
+          {canEdit ? 'Правка и отмена временно доступны до списания в 1С.' : 'Если ошиблись — сообщите менеджеру.'}
         </p>
       </div>
 
@@ -101,18 +103,37 @@ const PartIssuesList: React.FC<PartIssuesListProps> = ({ reloadKey, canEdit }) =
               </div>
               <div className="text-[11px] text-gray-400">{formatRu(i.issueDate)}</div>
               {canEdit && !i.voided && !i.exported && (
-                <button
-                  type="button"
-                  className="py-2 text-sm font-bold text-blue-700"
-                  onClick={() => setEditing(i)}
-                >
-                  Править
-                </button>
+                <div className="flex flex-col items-end">
+                  <button
+                    type="button"
+                    className="py-2 text-sm font-bold text-blue-700"
+                    onClick={() => setEditing(i)}
+                  >
+                    Править
+                  </button>
+                  <button
+                    type="button"
+                    className="py-2 text-sm font-bold text-red-700"
+                    onClick={() => setVoiding(i)}
+                  >
+                    Отменить
+                  </button>
+                </div>
               )}
             </div>
           </div>
         ))}
       </div>
+      {canEdit && voiding && (
+        <PartIssueVoidModal
+          voiding={voiding}
+          onClose={() => setVoiding(null)}
+          onSaved={() => {
+            setVoiding(null);
+            setRevision((value) => value + 1);
+          }}
+        />
+      )}
       {canEdit && editing && (
         <PartIssueEditModal
           editing={editing}

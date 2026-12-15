@@ -22,6 +22,7 @@ import { formatRu } from '../../lib/gsmDates';
 import { Combobox } from '../ui/Combobox';
 import Modal from './Modal';
 import DotsMenu from './DotsMenu';
+import PartIssueVoidModal from './PartIssueVoidModal';
 import PartIssueEditModal from './PartIssueEditModal';
 
 export interface PartIssuesTableProps {
@@ -154,25 +155,6 @@ const PartIssuesTable: React.FC<PartIssuesTableProps> = ({ sites }) => {
       await load(filter);
     } catch {
       setActionError('Не удалось вернуть запись в актуальные.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onVoid = async () => {
-    if (!voiding) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await api.correctPartIssue(voiding.id, { action: 'void' });
-      setVoiding(null);
-      await load(filter);
-    } catch (err) {
-      setActionError(
-        err instanceof ApiError && err.status === 409
-          ? 'Запись уже отменена.'
-          : 'Не удалось отменить запись.',
-      );
     } finally {
       setBusy(false);
     }
@@ -462,10 +444,7 @@ const PartIssuesTable: React.FC<PartIssuesTableProps> = ({ sites }) => {
                               label: 'Отменить',
                               icon: <Ban className="w-4 h-4" />,
                               danger: true,
-                              onSelect: () => {
-                                setVoiding(i);
-                                setActionError(null);
-                              },
+                              onSelect: () => setVoiding(i),
                             },
                           ]}
                         />
@@ -491,41 +470,15 @@ const PartIssuesTable: React.FC<PartIssuesTableProps> = ({ sites }) => {
         />
       )}
 
-      {/* Подтверждение отмены записи */}
       {voiding && (
-        <Modal open onClose={() => setVoiding(null)} title="Отмена записи">
-          <div className="space-y-4">
-            <p className="text-sm text-gray-600">
-              {voiding.name} № {voiding.partNumber}, {voiding.qty} шт —{' '}
-              {voiding.licensePlate}, {voiding.recipient}.
-            </p>
-            <p className="text-[11px] text-gray-400">
-              Запись останется в журнале зачёркнутой и перестанет учитываться в итогах.
-              Вернуть её обратно нельзя.
-            </p>
-
-            {actionError && <p className="text-xs text-red-500">{actionError}</p>}
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setVoiding(null)}
-                className="h-10 rounded-lg border border-gray-200 px-4 text-xs font-bold uppercase tracking-widest text-gray-500 hover:text-gray-900"
-              >
-                Оставить
-              </button>
-              <button
-                type="button"
-                onClick={() => void onVoid()}
-                disabled={busy}
-                className="flex h-10 items-center gap-2 rounded-lg bg-red-600 px-5 text-xs font-bold uppercase tracking-widest text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                Отменить запись
-                {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <PartIssueVoidModal
+          voiding={voiding}
+          onClose={() => setVoiding(null)}
+          onSaved={() => {
+            setVoiding(null);
+            void load(filter);
+          }}
+        />
       )}
 
       {/* Подтверждение массового списания в 1С */}

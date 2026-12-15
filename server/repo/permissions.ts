@@ -56,7 +56,7 @@ export function setPermissions(
   })();
 }
 
-// Временная правка без отмены. Срок в секундах Unix проверяем на каждом запросе.
+// Временная правка и отмена. Срок в секундах Unix проверяем на каждом запросе.
 export function canEditInventory(user: User): boolean {
   if (user.role !== "worker" || user.siteId == null) return false;
   return !!db.query(

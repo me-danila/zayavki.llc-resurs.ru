@@ -38,7 +38,7 @@ import Modal from './Modal';
 export interface LotHistoryProps {
   lotId: number;
   unit?: string;
-  // 'worker' — чтение; 'editor' — временная правка; 'manager' — правка/отмена прихода и списаний.
+  // 'worker' — чтение; 'editor' — временная правка и отмена; 'manager' — правка/отмена прихода и списаний.
   scope?: 'manager' | 'editor' | 'worker';
   // Дёргается после успешной корректировки (родитель перезагрузит lots).
   onChanged?: () => void;
@@ -80,7 +80,7 @@ const writeoffErrorText = (err: unknown, unit: string): string => {
     if (code === 'transfer_locked')
       return 'Списание участвует в перемещении — правка недоступна.';
     if (code === 'already_voided') return 'Списание уже отменено.';
-    if (err.status === 403) return 'Нет доступа к правке. Обновите страницу.';
+    if (err.status === 403) return 'Нет доступа к этой операции. Обновите страницу.';
     if (err.status === 400) return 'Проверьте поля.';
     if (err.status === 404) return 'Списание не найдено.';
   }
@@ -102,7 +102,7 @@ const receiptErrorText = (err: unknown, unit: string): string => {
         ? `Нельзя меньше уже списанного: остаток ${fmtQty(body.balance)} ${unit}`
         : 'Нельзя меньше уже списанного.';
     }
-    if (err.status === 403) return 'Нет доступа к правке. Обновите страницу.';
+    if (err.status === 403) return 'Нет доступа к этой операции. Обновите страницу.';
     if (err.status === 400) return 'Проверьте поля.';
     if (err.status === 404) return 'Партия недоступна.';
   }
@@ -688,13 +688,13 @@ const LotHistory: React.FC<LotHistoryProps> = ({
                         icon: <Pencil className="h-4 w-4" />,
                         onSelect: () => setModal({ ev, mode: 'edit' }),
                       },
-                      ...(scope === 'manager' ? [{
+                      {
                         key: 'void',
                         label: 'Отменить',
                         icon: <XCircle className="h-4 w-4" />,
                         danger: true,
                         onSelect: () => setModal({ ev, mode: 'void' }),
-                      }] : []),
+                      },
                     ]}
                   />
                 )}

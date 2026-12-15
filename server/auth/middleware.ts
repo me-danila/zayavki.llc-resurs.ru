@@ -61,7 +61,8 @@ export function requireManager(req: Request, res: Response, next: NextFunction):
 
 // Проверка участка конкретной записи остаётся в обработчике.
 export function requireCorrection(req: Request, res: Response, next: NextFunction): void {
-  if (req.user && req.body?.action === "edit" && canEditInventory(req.user)) {
+  const action = req.body?.action;
+  if (req.user && (action === "edit" || action === "void") && canEditInventory(req.user)) {
     next();
     return;
   }

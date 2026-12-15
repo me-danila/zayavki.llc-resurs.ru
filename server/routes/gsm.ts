@@ -1322,7 +1322,7 @@ gsmRouter.get(
 
 // POST /api/gsm/part-issues/:id/correct — менеджер или механик с временным правом правки. Отмена/правка записи.
 // Тело: {action:'void'} | {action:'edit', issueDate?, partNumber?, name?, qty?,
-// licensePlate?, recipient?}. Отмена доступна только менеджеру и суперадмину.
+// licensePlate?, recipient?}.
 gsmRouter.post(
   "/api/gsm/part-issues/:id/correct",
   requireAuth,

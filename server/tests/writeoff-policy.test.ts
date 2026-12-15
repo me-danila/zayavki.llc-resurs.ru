@@ -140,7 +140,7 @@ test('миграция v8 сохраняет данные и не возвращ
   expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
 });
 
-test('временная правка ограничена механиком, участком, действием и сроком в открытой сессии', async () => {
+test('правка и отмена ограничены механиком, участком и сроком в открытой сессии', async () => {
   const worker = db.query<{ id: number }, []>("SELECT id FROM users WHERE username='worker'").get()!.id;
   const peer = db.run(
     "INSERT INTO users (username,password_hash,role,site_id) VALUES ('peer','unused','worker',?)",
@@ -163,6 +163,7 @@ test('временная правка ограничена механиком, �
     return [`/receipts/${lot}/correct`, `/writeoffs/${writeoff}/correct`, `/part-issues/${part}/correct`];
   };
   const own = createRows(siteId);
+  const toVoid = createRows(siteId);
   const foreign = createRows(otherSiteId);
   const enabled = async () => (await (await request('/me', workerCookie)).json()).user.canEditInventory;
   const edits = [{ quantity: 19 }, { amount: 2 }, { qty: 3 }];
@@ -175,13 +176,22 @@ test('временная правка ограничена механиком, �
     const edit = { action: 'edit', ...edits[index] };
     expect((await request(path, peerCookie, 'POST', edit)).status).toBe(403);
     expect((await request(foreign[index], workerCookie, 'POST', edit)).status).toBe(404);
-    expect((await request(path, workerCookie, 'POST', { action: 'void' })).status).toBe(403);
+    expect((await request(path, peerCookie, 'POST', { action: 'void' })).status).toBe(403);
+    expect((await request(foreign[index], workerCookie, 'POST', { action: 'void' })).status).toBe(404);
+    expect((await request(toVoid[index], workerCookie, 'POST', edit)).status).toBe(201);
     expect((await request(path, workerCookie, 'POST', edit)).status).toBe(201);
+  }
+  // Приход можно отменить только после отмены списания.
+  expect((await request(toVoid[0], workerCookie, 'POST', { action: 'void' })).status).toBe(409);
+  for (const path of toVoid.reverse()) {
+    expect((await request(path, workerCookie, 'POST', { action: 'void' })).status).toBe(201);
+    expect((await request(path, workerCookie, 'POST', { action: 'void' })).status).toBe(409);
   }
   expect((await request('/part-issues/1c', workerCookie, 'POST', {})).status).toBe(403);
   db.run('UPDATE inventory_edit_grants SET expires_at=unixepoch()');
   expect(await enabled()).toBe(false);
   for (const path of own) {
+    expect((await request(path, workerCookie, 'POST', { action: 'void' })).status).toBe(403);
     expect((await request(path, workerCookie, 'POST', { action: 'edit' })).status).toBe(403);
   }
   expect((await request(own[0], managerCookie, 'POST', { action: 'edit', quantity: 18 })).status).toBe(201);
