@@ -14,6 +14,7 @@ import {
   requirePermission,
   requireSuperadmin,
 } from "../auth/middleware";
+import { partChanges, stockChanges } from "../repo/inventoryHistory";
 import * as lots from "../repo/lots";
 import * as receipts from "../repo/receipts";
 import * as writeoffs from "../repo/writeoffs";
@@ -65,14 +66,41 @@ function canManageUser(req: Request, res: Response, targetId: number): boolean {
   return true;
 }
 
+gsmRouter.get(
+  "/api/gsm/changes/:kind",
+  requireAuth,
+  requireManager,
+  (req: Request, res: Response): void => {
+    const { kind } = req.params;
+    const id = Number(req.query.id);
+    const offset = Number(req.query.offset ?? 0);
+    if (
+      (kind !== "stock" && kind !== "receipt" && kind !== "writeoff" && kind !== "part") ||
+      (kind !== "stock" && (!Number.isSafeInteger(id) || id <= 0)) ||
+      !Number.isSafeInteger(offset) || offset < 0
+    ) {
+      res.status(400).json({ error: "invalid" });
+      return;
+    }
+    if (kind === "part") {
+      res.json({ entries: partChanges(id), more: false });
+      return;
+    }
+    const rows = stockChanges(kind, id, offset);
+    res.json({ entries: rows.slice(0, 50), more: rows.length > 50 });
+  },
+);
+
 // GET /api/gsm/sites — manager. Участки в области видимости (активные сверху + архивные).
-// v5: менеджер видит только выданные ему участки (user_sites), супер-админ — все.
+// По умолчанию — назначенные участки, для фильтра учёта (inventory=1) — все.
 gsmRouter.get(
   "/api/gsm/sites",
   requireAuth,
   requireManager,
   (req: Request, res: Response): void => {
-    const onlyIds = permissions.allowedSiteIds(req.user!);
+    const onlyIds = req.query.inventory === "1"
+      ? permissions.inventorySiteIds(req.user!)
+      : permissions.allowedSiteIds(req.user!);
     res
       .status(200)
       .json({ sites: sites.list({ includeArchived: true, onlyIds }) });
@@ -258,12 +286,7 @@ gsmRouter.get(
   requireAuth,
   (req: Request, res: Response): void => {
     const user = req.user!;
-    // Воркер — только свой участок; менеджер — выданные ему (v5); супер-админ — все.
-    const allowed = permissions.allowedSiteIds(user);
-    const list =
-      user.role === "worker"
-        ? lots.list({ siteId: user.siteId ?? 0 })
-        : lots.list(allowed === null ? {} : { siteIds: allowed });
+    const list = lots.list({ siteIds: permissions.inventorySiteIds(user) ?? undefined });
     res.status(200).json({ lots: list });
   },
 );
@@ -540,7 +563,7 @@ gsmRouter.post(
 
     // v5: списание чужого участка — 404 (не раскрываем существование).
     const woSiteId = lots.siteIdOfWriteoff(id);
-    if (woSiteId !== null && !permissions.canAccessSite(req.user!, woSiteId)) {
+    if (woSiteId !== null && !permissions.canAccessInventory(req.user!, woSiteId)) {
       res.status(404).json({ error: "not_found" });
       return;
     }
@@ -628,7 +651,7 @@ gsmRouter.post(
 
     // v5: партия чужого участка — 404 (не раскрываем существование).
     const targetLot = lots.getById(id);
-    if (targetLot && !permissions.canAccessSite(req.user!, targetLot.siteId)) {
+    if (targetLot && !permissions.canAccessInventory(req.user!, targetLot.siteId)) {
       res.status(404).json({ error: "not_found" });
       return;
     }
@@ -681,9 +704,8 @@ gsmRouter.get(
       return;
     }
 
-    // Чужой участок маскируем под 404: воркеру — не его site_id, менеджеру —
-    // участок вне выданной ему области видимости (v5).
-    if (!permissions.canAccessSite(user, result.lot.siteId)) {
+    // Механику не раскрываем партии другого участка.
+    if (!permissions.canAccessInventory(user, result.lot.siteId)) {
       res.status(404).json({ error: "not_found" });
       return;
     }
@@ -1200,15 +1222,7 @@ function parsePartIssueFilter(req: Request): partIssues.ListFilter {
   const user = req.user!;
   const q = req.query as Record<string, string | undefined>;
 
-  // Воркер видит только свой участок, менеджер — выданные ему (v5).
-  const siteIds =
-    user.role === "worker"
-      ? user.siteId != null
-        ? [user.siteId]
-        : []
-      : permissions.allowedSiteIds(user);
-
-  const filter: partIssues.ListFilter = { siteIds };
+  const filter: partIssues.ListFilter = { siteIds: permissions.inventorySiteIds(user) };
 
   const siteId = Number(q.siteId);
   if (Number.isInteger(siteId) && siteId > 0) filter.siteId = siteId;
@@ -1336,7 +1350,7 @@ gsmRouter.post(
 
     // Запись чужого участка маскируем под 404 (единая конвенция роутов).
     const existing = partIssues.getById(id);
-    if (!existing || !permissions.canAccessSite(req.user!, existing.siteId)) {
+    if (!existing || !permissions.canAccessInventory(req.user!, existing.siteId)) {
       res.status(404).json({ error: "not_found" });
       return;
     }
@@ -1408,7 +1422,7 @@ gsmRouter.post(
 
 // POST /api/gsm/part-issues/1c — manager. Тело: {ids:number[], exported:boolean}.
 // Помечает строки списанными в 1С (или возвращает в актуальные) одной транзакцией.
-// Чужие участки маскируем под 404, как и в /correct.
+// Менеджеры работают с материалами всех участков.
 gsmRouter.post(
   "/api/gsm/part-issues/1c",
   requireAuth,
@@ -1428,7 +1442,7 @@ gsmRouter.post(
         return;
       }
       const existing = partIssues.getById(id);
-      if (!existing || !permissions.canAccessSite(req.user!, existing.siteId)) {
+      if (!existing || !permissions.canAccessInventory(req.user!, existing.siteId)) {
         res.status(404).json({ error: "not_found" });
         return;
       }

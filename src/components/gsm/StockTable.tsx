@@ -26,6 +26,7 @@ import { formatRu } from '../../lib/gsmDates';
 
 export interface StockTableProps {
   userId: number;
+  transferSourceIds?: number[] | null;
   lots: Lot[];
   // 'manager' — группировка+фильтр по участкам, правка в истории; 'worker' — плоский
   // список одного участка, действие «Списать», история read-only.
@@ -135,6 +136,7 @@ const COLS = 5; // Наименование · Приход · Автор · О�
 
 const StockTable: React.FC<StockTableProps> = ({
   userId,
+  transferSourceIds,
   lots,
   scope,
   canEdit,
@@ -258,7 +260,7 @@ const StockTable: React.FC<StockTableProps> = ({
           },
         ]
       : []),
-    ...(active
+    ...(active && (!transferSourceIds || transferSourceIds.includes(lot.siteId))
       ? [
           {
             key: 'transfer',

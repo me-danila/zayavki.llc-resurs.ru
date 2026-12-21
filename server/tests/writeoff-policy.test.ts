@@ -196,3 +196,64 @@ test('правка и отмена ограничены механиком, уч
   }
   expect((await request(own[0], managerCookie, 'POST', { action: 'edit', quantity: 18 })).status).toBe(201);
 });
+
+test('учёт всех участков доступен менеджерам без назначения, история сохраняет каждую версию', async () => {
+  const author = Number(db.run(
+    "INSERT INTO users (username,password_hash,role) VALUES ('second','unused','manager')",
+  ).lastInsertRowid);
+  const second = `gsm_sid=${sessions.create(author).token}`;
+  const lot = Number(db.run(
+    "INSERT INTO receipts (site_id,name,code,qty_initial,received_date,created_by) VALUES (?,'Топливо','F',20,?,?)",
+    [otherSiteId, today, author],
+  ).lastInsertRowid);
+  const writeoff = Number(db.run(
+    "INSERT INTO writeoffs (receipt_id,qty,writeoff_date,license_plate,reason,created_by) VALUES (?,1,?,'А123АА','Тест',?)",
+    [lot, today, author],
+  ).lastInsertRowid);
+  const part = Number(db.run(
+    "INSERT INTO part_issues (site_id,issue_date,part_number,name,qty,license_plate,recipient,created_by) VALUES (?,?,'1','Фильтр',1,'А123АА','Иван',?)",
+    [otherSiteId, today, author],
+  ).lastInsertRowid);
+  const read = async (path: string, cookie = managerCookie) => {
+    const response = await request(path, cookie);
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const post = async (path: string, body: unknown, cookie = managerCookie) =>
+    expect((await request(path, cookie, 'POST', body)).status).toBe(201);
+  const filter = `/part-issues?siteId=${otherSiteId}`;
+  for (const cookie of [managerCookie, second]) {
+    expect((await read('/sites?inventory=1', cookie)).sites).toContainEqual(expect.objectContaining({ id: otherSiteId }));
+    expect((await read(filter, cookie)).issues).toContainEqual(expect.objectContaining({ id: part }));
+    expect((await read('/lots', cookie)).lots).toContainEqual(expect.objectContaining({ id: lot }));
+  }
+  expect((await read(filter, workerCookie)).issues).toEqual([]);
+  expect((await request(`/lots/${lot}/history`, workerCookie)).status).toBe(404);
+  expect((await request('/changes/stock', workerCookie)).status).toBe(403);
+  expect((await request(`/changes/part?id=${part}`, workerCookie)).status).toBe(403);
+  expect((await request('/changes/stock')).status).toBe(401);
+  await post(`/receipts/${lot}/correct`, { action: 'edit', quantity: 18 });
+  const path = `/writeoffs/${writeoff}/correct`;
+  await post(path, { action: 'edit', amount: 2 });
+  await post(path, { action: 'edit', amount: 3 }, second);
+  expect((await read(`/lots/${lot}/history`)).lot.balance).toBe(15);
+  const stock = await read(`/changes/writeoff?id=${writeoff}`);
+  expect(stock.entries.map((e: { username: string; before: { qty: number }; after: { qty: number } }) =>
+    [e.username, e.before.qty, e.after.qty])).toEqual([['second', 2, 3], ['manager', 1, 2]]);
+  expect(stock.entries[0].at).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  await post(path, { action: 'void' });
+  await post(`/receipts/${lot}/correct`, { action: 'void' });
+  expect((await read('/changes/stock')).entries[0]).toMatchObject({
+    kind: 'receipt', targetId: lot, action: 'void', before: { qty: 18 }, after: null,
+  });
+  const partPath = `/part-issues/${part}/correct`;
+  await post(partPath, { action: 'edit', qty: 3, comment: 'Замена' });
+  await post(partPath, { action: 'edit', comment: null }, second);
+  for (const exported of [true, false]) await post('/part-issues/1c', { ids: [part], exported });
+  const changes = (await read(`/changes/part?id=${part}`)).entries;
+  expect(changes).toHaveLength(5);
+  expect(changes).toContainEqual(expect.objectContaining({
+    action: 'edit', username: 'second', before: expect.objectContaining({ qty: 3, comment: 'Замена' }),
+    after: expect.objectContaining({ qty: 3, comment: null }),
+  }));
+});

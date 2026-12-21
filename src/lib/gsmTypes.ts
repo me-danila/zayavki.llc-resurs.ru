@@ -169,3 +169,18 @@ export type Employee = {
   siteName: string | null;
   active: boolean;
 };
+
+export type InventoryChange = {
+  kind: 'receipt' | 'writeoff' | 'part';
+  targetId: number;
+  site: string;
+  name: string;
+  action: 'create' | 'edit' | 'void' | 'mark' | 'unmark';
+  username: string;
+  displayName: string | null;
+  at: string;
+  before: Record<string, string | number | null> | null;
+  after: Record<string, string | number | null> | null;
+};
+
+export type ChangeTarget = { kind: 'stock' } | { kind: InventoryChange['kind']; id: number };

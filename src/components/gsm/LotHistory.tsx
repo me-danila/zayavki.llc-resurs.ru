@@ -4,7 +4,7 @@
 // Корректировки: void — строка приглушена, qty зачёркнут, бейдж «Отменено» (voided
 // НЕ уменьшает balanceAfter — «остаток» у такой строки прячем); edit — бейдж
 // «Исправлено» + мелкая строка «было: …». scope='manager' даёт `…`-меню у КАЖДОГО
-// правимого события без корректировки: у прихода (kind='receipt', id = lot.id) —
+// правимого события до отмены: у прихода (kind='receipt', id = lot.id) —
 // модалки correctReceipt (правка/отмена), у списания — модалки correctWriteoff.
 // transfer_in/transfer_out не правятся. № авто в правке списания — тот же Combobox
 // LICENSE_PLATES, что у механика (WriteOffRow). scope='worker' (дефолт) — read-only.
@@ -33,6 +33,7 @@ import { parseQuantity } from '../../lib/parseQuantity';
 import { LICENSE_PLATES } from '../../data/licenceNumberData';
 import { Combobox } from '../ui/Combobox';
 import DotsMenu from './DotsMenu';
+import ChangeHistory from './ChangeHistory';
 import Modal from './Modal';
 
 export interface LotHistoryProps {
@@ -567,7 +568,7 @@ const LotHistory: React.FC<LotHistoryProps> = ({
           // Правится неотменённое событие: списание (correctWriteoff)
           // или приход партии (correctReceipt, id = lot.id). Перемещения — нет.
           const canCorrect =
-            (scope === 'manager' ? !corr : scope === 'editor' && corr?.action !== 'void') &&
+            scope !== 'worker' && !voided &&
             ((ev.kind === 'writeoff' && ev.writeoffId !== undefined) ||
               (ev.kind === 'receipt' && lot !== null));
           // Подпись события (нижняя строка с автором).
@@ -677,6 +678,11 @@ const LotHistory: React.FC<LotHistoryProps> = ({
                   <p className="mt-0.5 text-[11px] text-gray-400">
                     {label} — {authorName(ev.author)}
                   </p>
+                  {scope === 'manager' && corr && (
+                    ev.kind === 'writeoff' && ev.writeoffId
+                      ? <ChangeHistory kind="writeoff" id={ev.writeoffId} />
+                      : <ChangeHistory kind="receipt" id={lotId} />
+                  )}
                 </div>
 
                 {canCorrect && (

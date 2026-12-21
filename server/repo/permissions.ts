@@ -119,6 +119,17 @@ export function canAccessSite(user: User, siteId: number): boolean {
   return allowed === null || allowed.includes(siteId);
 }
 
+// Остатки, движение и корректировки общие для менеджеров.
+// Назначения user_sites продолжают ограничивать административные операции.
+export function inventorySiteIds(user: User): number[] | null {
+  return user.role === "manager" ? null : allowedSiteIds(user);
+}
+
+export function canAccessInventory(user: User, siteId: number): boolean {
+  const ids = inventorySiteIds(user);
+  return ids === null || ids.includes(siteId);
+}
+
 // --- Цели перемещения -------------------------------------------------------
 
 // Область участков-ЦЕЛЕЙ перемещения. Намеренно шире области видимости:

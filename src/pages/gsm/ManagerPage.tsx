@@ -40,7 +40,8 @@ const ManagerPage: React.FC<ManagerPageProps> = ({ user, onLoggedOut }) => {
   const [lots, setLots] = React.useState<Lot[] | null>(null);
   const [lotsError, setLotsError] = React.useState(false);
   // Активные участки в области видимости — опции форм прихода/сотрудников и галочки доступов.
-  const [activeSites, setActiveSites] = React.useState<Site[]>([]);
+  const [assignedSites, setAssignedSites] = React.useState<Site[]>([]);
+  const activeSites = assignedSites.filter((s) => s.active);
   // Участки-ЦЕЛИ перемещения — отдельный список: он шире области видимости
   // (цель перемещения по определению чужой участок), см. /sites/transfer-targets.
   const [transferTargets, setTransferTargets] = React.useState<Site[]>([]);
@@ -58,7 +59,7 @@ const ManagerPage: React.FC<ManagerPageProps> = ({ user, onLoggedOut }) => {
   const loadSites = React.useCallback(async () => {
     try {
       const list = await api.getSites();
-      setActiveSites(list.filter((s) => s.active));
+      setAssignedSites(list);
     } catch {
       // молча — формы просто получат прежний список опций
     }
@@ -86,7 +87,7 @@ const ManagerPage: React.FC<ManagerPageProps> = ({ user, onLoggedOut }) => {
     );
     void api.getSites().then(
       (list) => {
-        if (alive) setActiveSites(list.filter((s) => s.active));
+        if (alive) setAssignedSites(list);
       },
       () => {
         // молча — формы просто получат пустой список опций
@@ -130,13 +131,14 @@ const ManagerPage: React.FC<ManagerPageProps> = ({ user, onLoggedOut }) => {
             lots={lots}
             lotsError={lotsError}
             transferSites={transferTargets}
+            transferSourceIds={assignedSites.map((s) => s.id)}
             onChanged={loadLots}
           />
         )}
         {route === '/gsm/settings' && <SettingsPage />}
         {route === '/gsm/sites' && <SitesPage onChanged={loadSites} />}
         {route === '/gsm/staff' && <StaffPage user={user} sites={activeSites} />}
-        {route === '/gsm/parts' && <PartsPage sites={activeSites} />}
+        {route === '/gsm/parts' && <PartsPage />}
         {route === '/gsm/initiators' && <InitiatorsPage />}
       </div>
     </div>

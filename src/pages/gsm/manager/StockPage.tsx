@@ -4,6 +4,7 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Lot, Site } from '../../../lib/gsmTypes';
+import ChangeHistory from '../../../components/gsm/ChangeHistory';
 import StockTable from '../../../components/gsm/StockTable';
 import TransferForm from '../../../components/gsm/TransferForm';
 import Modal from '../../../components/gsm/Modal';
@@ -11,6 +12,7 @@ import PageHeading from './PageHeading';
 
 export interface StockPageProps {
   userId: number;
+  transferSourceIds?: number[] | null;
   // null — данные ещё грузятся (лэйаут держит их для всех разделов).
   lots: Lot[] | null;
   lotsError: boolean;
@@ -22,6 +24,7 @@ export interface StockPageProps {
 
 const StockPage: React.FC<StockPageProps> = ({
   userId,
+  transferSourceIds,
   lots,
   lotsError,
   transferSites,
@@ -39,8 +42,10 @@ const StockPage: React.FC<StockPageProps> = ({
     <div className="space-y-4">
       <PageHeading
         title="Остатки по участкам"
-        description="Партии в доступных вам участках. Правка, отмена и перемещение — в меню строки."
+        description="Партии всех участков. Правка, отмена и перемещение — в меню строки."
       />
+
+      <ChangeHistory kind="stock" />
 
       {lots === null && !lotsError && (
         <div className="flex items-center gap-2 py-2 text-xs text-gray-400">
@@ -56,6 +61,7 @@ const StockPage: React.FC<StockPageProps> = ({
           lots={lots}
           scope="manager"
           userId={userId}
+          transferSourceIds={transferSourceIds}
           onTransfer={setTransferLot}
           onChanged={onChanged}
         />

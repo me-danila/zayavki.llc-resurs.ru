@@ -20,6 +20,7 @@ import type { PartIssue, PartIssueFilter, PartIssueStatus, Site } from '../../li
 import { LICENSE_PLATES } from '../../data/licenceNumberData';
 import { formatRu } from '../../lib/gsmDates';
 import { Combobox } from '../ui/Combobox';
+import ChangeHistory from './ChangeHistory';
 import Modal from './Modal';
 import DotsMenu from './DotsMenu';
 import PartIssueVoidModal from './PartIssueVoidModal';
@@ -410,6 +411,7 @@ const PartIssuesTable: React.FC<PartIssuesTableProps> = ({ sites }) => {
                     <td className="px-4 py-3 text-gray-600">{i.recipient}</td>
                     <td className="px-4 py-3 text-[11px] text-gray-400">
                       {authorName(i.author)}
+                      <div><ChangeHistory kind="part" id={i.id} /></div>
                     </td>
                     <td className="px-2 py-3">
                       {/* Списанная в 1С строка правке не подлежит — только возврат. */}

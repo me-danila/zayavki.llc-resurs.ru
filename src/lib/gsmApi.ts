@@ -13,6 +13,8 @@ import type {
   Permission,
   PartIssue,
   PartIssueFilter,
+  ChangeTarget,
+  InventoryChange,
 } from './gsmTypes';
 
 const BASE = '/api/gsm';
@@ -95,8 +97,8 @@ export async function logout(): Promise<void> {
 // --- Sites (manager-only) ---
 
 // GET /sites → Site[]. Все участки: активные сверху, архивные ниже.
-export async function getSites(): Promise<Site[]> {
-  const { data } = await request<{ sites: Site[] }>('/sites');
+export async function getSites(scope: 'assigned' | 'inventory' = 'assigned'): Promise<Site[]> {
+  const { data } = await request<{ sites: Site[] }>(scope === 'inventory' ? '/sites?inventory=1' : '/sites');
   return data.sites.map((s) => ({
     id: s.id,
     name: s.name,
@@ -553,4 +555,13 @@ export async function setPartIssuesExported(
 // браузера (cookie-сессия отправится сама), поэтому тут только URL.
 export function partIssuesExportUrl(filter: PartIssueFilter = {}): string {
   return `${BASE}/part-issues/export${partIssueQuery(filter)}`;
+}
+
+export async function getChanges(target: ChangeTarget, offset: number) {
+  const params = new URLSearchParams({ offset: String(offset) });
+  if (target.kind !== 'stock') params.set('id', String(target.id));
+  const { data } = await request<{ entries: InventoryChange[]; more: boolean }>(
+    `/changes/${target.kind}?${params}`,
+  );
+  return data;
 }
