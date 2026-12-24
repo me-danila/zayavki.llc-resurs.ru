@@ -16,9 +16,11 @@ export async function makeSizOrder(order: SizOrder, session: SizSession) {
   sheet.getCell("D8").value = session.initiator;
 
   const totals = new Map<string, number>();
+  const recipients: string[] = [];
   let rowIndex = 11;
   for (const [index, employee] of order.employees.entries()) {
     const person = session.staff.find(p => p.id === employee.id)!;
+    recipients.push(`${index + 1}. ${person.name}, ${person.position}`);
     const start = rowIndex;
     for (const item of employee.items) {
       totals.set(item.product, (totals.get(item.product) ?? 0) + item.quantity);
@@ -46,7 +48,11 @@ export async function makeSizOrder(order: SizOrder, session: SizSession) {
     `Заявка на СИЗ № ${order.requestNo} от ${date.split("-").reverse().join(".")}`,
     `Участок: ${site}`,
     `Инициатор: ${session.initiator}`,
-    `Сотрудников: ${order.employees.length}`,
+    "",
+    "Спецодежда на:",
+    ...recipients,
+    "",
+    "Всего по заявке:",
     ...Array.from(totals, ([name, qty]) => `${name} — ${qty}`),
   ].join("\n");
   const filename = `Заявка ${order.requestNo} (${site}).xlsx`.replace(/[\\/:*?"<>|]/g, "_");

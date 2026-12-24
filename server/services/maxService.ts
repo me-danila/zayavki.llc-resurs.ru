@@ -39,10 +39,10 @@ async function uploadFile(fileData: Buffer, filename: string, uploadUrl: string)
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function sendMessage(text: string, fileToken: string, target = `chat_id=${CHAT_ID}`): Promise<void> {
+async function sendMessage(text: string, fileToken?: string, target = `chat_id=${CHAT_ID}`): Promise<void> {
   const body = {
     text,
-    attachments: [{ type: "file", payload: { token: fileToken } }],
+    attachments: fileToken ? [{ type: "file", payload: { token: fileToken } }] : undefined,
   };
 
   // MAX обрабатывает файл асинхронно — нет сигнала "готово".
@@ -83,11 +83,33 @@ export async function sendToMax(filepath: string, orderNumber: unknown): Promise
   const fileToken = await uploadFile(readFileSync(filepath), basename(filepath), uploadUrl);
   await sendMessage(`Новая заявка №${orderNumber}`, fileToken);
 }
+
+// MAX принимает до 4000 символов. Сохраняем строки сотрудников целиком.
+function sizMessages(summary: string) {
+  const [title, ...lines] = summary.split("\n");
+  const parts = [title];
+  for (const line of lines) {
+    const current = parts.length - 1;
+    if (parts[current].length + 1 + line.length > 4000) {
+      parts.push(`${title} (продолжение)\n${line}`);
+    } else {
+      parts[current] += "\n" + line;
+    }
+  }
+  return parts;
+}
+
 export async function sendSizToMax(file: Buffer, filename: string, summary: string, userId: string) {
   const token = await uploadFile(file, filename, await getUploadUrl());
+  const parts = sizMessages(summary);
+  async function deliver(target: string) {
+    for (const [index, text] of parts.entries()) {
+      await sendMessage(text, index === 0 ? token : undefined, target);
+    }
+  }
   const [group, personal] = await Promise.allSettled([
-    sendMessage(summary, token),
-    sendMessage(summary, token, `user_id=${userId}`),
+    deliver(`chat_id=${CHAT_ID}`),
+    deliver(`user_id=${userId}`),
   ]);
   return { group: group.status === "fulfilled", personal: personal.status === "fulfilled" };
 }

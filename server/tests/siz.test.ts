@@ -33,7 +33,10 @@ test("СИЗ: сводка, группировка, формат даты и т�
   expect(summary).toContain("№ 007/26 от");
   expect(summary).toContain("Инициатор: Инженер МТО Вицко Д.С.");
   expect(filename).toBe("Заявка 007_26 (Харампур).xlsx");
-  expect(summary).toContain("Зимняя обувь — 4");
+  expect(summary.split("\n\n").slice(1)).toEqual([
+    "Спецодежда на:\n1. Первый, Механик\n2. Второй, Водитель",
+    "Всего по заявке:\nЗимняя обувь — 4\nЛетний костюм — 1",
+  ]);
   const book = new Excel.Workbook();
   await book.xlsx.load(file);
   const sheet = book.getWorksheet("Заявка")!;
