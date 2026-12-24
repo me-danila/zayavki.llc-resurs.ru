@@ -79,7 +79,7 @@ export default defineConfig([
 В production без настройки раздел закрыт. Явное значение `SIZ_MODE=demo` открывает демо.
 
 Для проверки с данными «Табеля» задайте `SIZ_MODE=preview`, отдельные `SIZ_USERNAME`,
-`SIZ_PASSWORD` (от 8 символов) и `SIZ_INITIATOR`. Подпись инициатора используется в Excel и сводке.
+`SIZ_PASSWORD` (от 8 символов) и `SIZ_INITIATOR`. Подпись инициатора используется в Excel.
 Для имени рядом с датой задайте `SIZ_DISPLAY_NAME`.
 В этом режиме отправка в MAX отключена.
 

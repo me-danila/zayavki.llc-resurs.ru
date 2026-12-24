@@ -30,13 +30,10 @@ test("СИЗ: количество, размер, рост, дата и уник
 
 test("СИЗ: сводка, группировка, формат даты и текст примечания в Excel", async () => {
   const { summary, filename, file } = await makeSizOrder(orderSchema.parse(order), session);
-  expect(summary).toContain("№ 007/26 от");
-  expect(summary).toContain("Инициатор: Инженер МТО Вицко Д.С.");
   expect(filename).toBe("Заявка 007_26 (Харампур).xlsx");
-  expect(summary.split("\n\n").slice(1)).toEqual([
-    "Спецодежда на:\n1. Первый, Механик\n2. Второй, Водитель",
-    "Всего по заявке:\nЗимняя обувь — 4\nЛетний костюм — 1",
-  ]);
+  expect(summary).toBe(
+    "Заявка на СИЗ № 007/26\nУчасток: Харампур\n\nСпецодежда на:\n1. Первый, Механик\n2. Второй, Водитель",
+  );
   const book = new Excel.Workbook();
   await book.xlsx.load(file);
   const sheet = book.getWorksheet("Заявка")!;

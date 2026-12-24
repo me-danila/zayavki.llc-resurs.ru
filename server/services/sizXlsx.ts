@@ -15,7 +15,6 @@ export async function makeSizOrder(order: SizOrder, session: SizSession) {
   sheet.getCell("D7").value = site;
   sheet.getCell("D8").value = session.initiator;
 
-  const totals = new Map<string, number>();
   const recipients: string[] = [];
   let rowIndex = 11;
   for (const [index, employee] of order.employees.entries()) {
@@ -23,7 +22,6 @@ export async function makeSizOrder(order: SizOrder, session: SizSession) {
     recipients.push(`${index + 1}. ${person.name}, ${person.position}`);
     const start = rowIndex;
     for (const item of employee.items) {
-      totals.set(item.product, (totals.get(item.product) ?? 0) + item.quantity);
       const row = sheet.getRow(rowIndex++);
       const values = [index + 1, person.name, person.position, item.product, item.quantity,
         "height" in item ? `${item.size} / ${item.height}` : item.size,
@@ -45,15 +43,11 @@ export async function makeSizOrder(order: SizOrder, session: SizSession) {
   }
   sheet.pageSetup.printTitlesRow = "10:10";
   const summary = [
-    `Заявка на СИЗ № ${order.requestNo} от ${date.split("-").reverse().join(".")}`,
+    `Заявка на СИЗ № ${order.requestNo}`,
     `Участок: ${site}`,
-    `Инициатор: ${session.initiator}`,
     "",
     "Спецодежда на:",
     ...recipients,
-    "",
-    "Всего по заявке:",
-    ...Array.from(totals, ([name, qty]) => `${name} — ${qty}`),
   ].join("\n");
   const filename = `Заявка ${order.requestNo} (${site}).xlsx`.replace(/[\\/:*?"<>|]/g, "_");
   return { filename, summary, file: Buffer.from(await book.xlsx.writeBuffer()) };
