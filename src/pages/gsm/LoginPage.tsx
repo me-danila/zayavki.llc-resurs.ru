@@ -12,11 +12,11 @@ import * as api from '../../lib/gsmApi';
 import { ApiError } from '../../lib/gsmApi';
 import type { User } from '../../lib/gsmTypes';
 
-interface LoginPageProps {
-  onAuthed: (user: User) => void;
-}
+type LoginPageProps =
+  | { onAuthed: (user: User) => void }
+  | { title: string; login: (data: LoginData) => Promise<void> };
 
-const LoginPage: React.FC<LoginPageProps> = ({ onAuthed }) => {
+const LoginPage: React.FC<LoginPageProps> = (props) => {
   const [formError, setFormError] = React.useState<string | null>(null);
 
   const {
@@ -31,8 +31,8 @@ const LoginPage: React.FC<LoginPageProps> = ({ onAuthed }) => {
   const onSubmit = async (data: LoginData) => {
     setFormError(null);
     try {
-      const user = await api.login(data.username, data.password);
-      onAuthed(user);
+      if ('login' in props) await props.login(data);
+      else props.onAuthed(await api.login(data.username, data.password));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setFormError('Неверный логин или пароль');
@@ -52,7 +52,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onAuthed }) => {
       >
         <div className="flex items-center gap-2 text-gray-700">
           <LogIn className="w-5 h-5 text-gray-400" />
-          <h1 className="text-sm font-bold uppercase tracking-wide">Вход — учёт ГСМ</h1>
+          <h1 className="text-sm font-bold uppercase tracking-wide">Вход — {'title' in props ? props.title : 'учёт ГСМ'}</h1>
         </div>
 
         <div>

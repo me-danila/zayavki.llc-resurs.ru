@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import { join } from "path";
 import { existsSync } from "fs";
+import { sizRouter } from "./routes/siz";
 import { repairRouter } from "./routes/repair";
 import { gsmRouter } from "./routes/gsm";
 import { initiatorsRouter } from "./routes/initiators";
@@ -24,7 +25,7 @@ const INDEX_HTML = join(PUBLIC_DIR, "index.html");
 // поэтому cors намеренно НЕ применяется к /api/gsm. Для остального (вебхуки /repair,
 // статика) сохраняем прежнее поведение.
 app.use((req, res, next) => {
-  if (req.path.startsWith("/api/gsm")) return next();
+  if (req.path.startsWith("/api/gsm") || req.path.startsWith("/api/siz")) return next();
   return cors()(req, res, next);
 });
 
@@ -38,6 +39,7 @@ app.use("/api/gsm", attachUser);
 app.use(authRouter);
 
 // API
+app.use("/api/siz", sizRouter);
 app.use(repairRouter);
 app.use(gsmRouter);
 app.use(initiatorsRouter);

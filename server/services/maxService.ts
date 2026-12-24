@@ -10,6 +10,7 @@ const authHeader = { Authorization: TOKEN };
 async function getUploadUrl(): Promise<string> {
   const res = await fetch(`${BASE_URL}/uploads?type=file`, {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     headers: authHeader,
   });
   if (!res.ok) throw new Error(`[max] getUploadUrl failed: ${res.status} ${await res.text()}`);
@@ -18,15 +19,14 @@ async function getUploadUrl(): Promise<string> {
   return url;
 }
 
-async function uploadFile(filepath: string, uploadUrl: string): Promise<string> {
-  const fileData = readFileSync(filepath);
-  const filename = basename(filepath);
+async function uploadFile(fileData: Buffer, filename: string, uploadUrl: string): Promise<string> {
 
   const formData = new FormData();
-  formData.append("data", new Blob([fileData]), filename);
+  formData.append("data", new Blob([new Uint8Array(fileData)]), filename);
 
   const res = await fetch(uploadUrl, {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     headers: authHeader,
     body: formData,
   });
@@ -39,7 +39,7 @@ async function uploadFile(filepath: string, uploadUrl: string): Promise<string> 
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function sendMessage(text: string, fileToken: string): Promise<void> {
+async function sendMessage(text: string, fileToken: string, target = `chat_id=${CHAT_ID}`): Promise<void> {
   const body = {
     text,
     attachments: [{ type: "file", payload: { token: fileToken } }],
@@ -56,8 +56,9 @@ async function sendMessage(text: string, fileToken: string): Promise<void> {
       await sleep(backoff[attempt]);
     }
 
-    const res = await fetch(`${BASE_URL}/messages?chat_id=${CHAT_ID}`, {
+    const res = await fetch(`${BASE_URL}/messages?${target}`, {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: { ...authHeader, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
@@ -79,6 +80,14 @@ async function sendMessage(text: string, fileToken: string): Promise<void> {
 export async function sendToMax(filepath: string, orderNumber: unknown): Promise<void> {
   console.log(`[max] uploading file: ${filepath}`);
   const uploadUrl = await getUploadUrl();
-  const fileToken = await uploadFile(filepath, uploadUrl);
+  const fileToken = await uploadFile(readFileSync(filepath), basename(filepath), uploadUrl);
   await sendMessage(`Новая заявка №${orderNumber}`, fileToken);
+}
+export async function sendSizToMax(file: Buffer, filename: string, summary: string, userId: string) {
+  const token = await uploadFile(file, filename, await getUploadUrl());
+  const [group, personal] = await Promise.allSettled([
+    sendMessage(summary, token),
+    sendMessage(summary, token, `user_id=${userId}`),
+  ]);
+  return { group: group.status === "fulfilled", personal: personal.status === "fulfilled" };
 }
